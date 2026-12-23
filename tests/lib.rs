@@ -168,3 +168,43 @@ fn read_xmp_data() {
     let xmp_data = decoder.xmp_data().unwrap();
     assert_eq!(&xmp_data[0..9], b"<?xpacket");
 }
+
+#[test]
+fn decode_max_height_sampling_factor_3() {
+    // Regression test for #283: with a vertical sampling factor of 3 and the
+    // maximum height, the component has 8193 block rows, so `mcu_y * 8`
+    // overflowed u16 (8192 * 8 == 65536) and panicked with overflow checks
+    // enabled. The scan data is all zero bits: a one-bit Huffman code for
+    // DC category 0 and for the AC end-of-block symbol.
+    fn segment(marker: u8, payload: &[u8]) -> Vec<u8> {
+        let mut out = vec![0xFF, marker];
+        out.extend_from_slice(&((payload.len() + 2) as u16).to_be_bytes());
+        out.extend_from_slice(payload);
+        out
+    }
+
+    let mut data = vec![0xFF, 0xD8]; // SOI
+    let mut dqt = vec![0];
+    dqt.extend_from_slice(&[1; 64]);
+    data.extend(segment(0xDB, &dqt));
+    let mut dht = Vec::new();
+    for class in [0x00, 0x10] {
+        dht.push(class);
+        dht.push(1);
+        dht.extend_from_slice(&[0; 15]);
+        dht.push(0);
+    }
+    data.extend(segment(0xC4, &dht));
+    // SOF0: precision 8, height 65535, width 24, one component sampled 3x3.
+    data.extend(segment(
+        0xC0,
+        &[8, 0xFF, 0xFF, 0, 24, 1, 1, 0x33, 0],
+    ));
+    data.extend(segment(0xDA, &[1, 1, 0x00, 0, 63, 0])); // SOS
+    data.extend_from_slice(&[0; 8192]);
+    data.extend_from_slice(&[0xFF, 0xD9]); // EOI
+
+    let mut decoder = jpeg::Decoder::new(&data[..]);
+    let pixels = decoder.decode().unwrap();
+    assert_eq!(pixels.len(), 24 * 65535);
+}
