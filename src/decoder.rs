@@ -908,12 +908,12 @@ impl<R: Read> Decoder<R> {
         };
 
         for mcu_y in 0..max_mcu_y {
-            if mcu_y * 8 >= frame.image_size.height {
+            if u32::from(mcu_y) * 8 >= u32::from(frame.image_size.height) {
                 break;
             }
 
             for mcu_x in 0..max_mcu_x {
-                if mcu_x * 8 >= frame.image_size.width {
+                if u32::from(mcu_x) * 8 >= u32::from(frame.image_size.width) {
                     break;
                 }
 
@@ -1022,7 +1022,7 @@ impl<R: Read> Decoder<R> {
                     // keep going; don't send it yet. We also need to ensure we don't skip over the last
                     // row(s) of the image.
                     if !is_interleaved
-                        && (mcu_y + 1) * 8 < frame.image_size.height
+                        && (u32::from(mcu_y) + 1) * 8 < u32::from(frame.image_size.height)
                         && (mcu_y + 1) % component.vertical_sampling_factor as u16 > 0
                     {
                         continue;
