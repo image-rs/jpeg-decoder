@@ -91,8 +91,25 @@ impl HuffmanDecoder {
 
     #[inline]
     pub fn receive_extend<R: Read>(&mut self, reader: &mut R, count: u8) -> Result<i16> {
-        let value = self.get_bits(reader, count)?;
-        Ok(extend(value, count))
+        debug_assert!(count >= 1 && count <= 15);
+
+        if self.num_bits < count {
+            self.read_bits(reader)?;
+        }
+
+        // get_bits() followed by extend(), as one step that needs no mask.
+        // self.bits already holds the field in its top `count` bits, so the
+        // sign bit of self.bits is the field's first bit: shifting self.bits
+        // right as signed gives all ones exactly when 2^count - 1 has to be
+        // subtracted from the field, per Figure F.12.
+        let shift = 64 - u32::from(count);
+        let bits = self.bits;
+        let value = (bits >> shift) as u16;
+        let bias = (((!(bits as i64)) >> 63) as u64 >> shift) as u16;
+
+        self.consume_bits(count);
+
+        Ok(value.wrapping_sub(bias) as i16)
     }
 
     pub fn reset(&mut self) {
